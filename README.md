@@ -26,7 +26,7 @@ Currently supports **Windows** and **Linux**; macOS and other platforms are not 
 - **Consistent cross-platform interface**: Windows and Linux use the same C++ API, hiding differences in elevation and process communication between platforms.
 - **Restricted privileged operations**: The privileged process executes only explicitly registered tasks, rather than providing a general-purpose command execution entry point; call parameters and results both use JSON, making business operations easy to define and audit.
 - **Multi-layer communication validation**: Each call uses an independent IPC session and validates the peer process identity and host path, reducing the risk of local process impersonation.
-- **Secure deployment requirements**: Windows Release requires the host to be located under Program Files; Linux Release requires the host to be owned by root and not writable by all users.
+- **Secure deployment requirements**: Windows Release requires the host directory to be non-writable by the current user's unelevated token; Linux Release requires the host to be owned by root and not writable by all users.
 - **Modular application support**: Statically registered tasks can be loaded from DLL/SO, supporting applications split into plugins or modules.
 
 ## Quick Start with Conan
@@ -138,7 +138,7 @@ Callbacks that are not provided use the default output: debug/info are written t
 
 > **Deployment notes:** The following requirements apply to production deployment.
 
-- The Windows Release elevated host must be installed under `%ProgramFiles%`; the first repair may display UAC.
+- The Windows Release host can be installed in any directory that is not writable by the current user's unelevated token. Elevated workers check the linked unelevated token; permission-query failures do not qualify the directory for silent elevation. The first repair may display UAC.
 - Windows recommends using a GUI-subsystem application as the host; a console application may briefly flash a black window when launched as a privileged process.
 - The Linux privileged process must exist and not be writable by all users; in Release it must also be owned by root. Polkit binds the absolute path of the privileged process at configuration time and writes the configuration to `/usr/share/polkit-1/actions/` and `/etc/polkit-1/rules.d/`.
 - A `CallTask` timeout or null JSON only means that this call did not successfully return a result; it does not guarantee that the task did not start or continue executing.

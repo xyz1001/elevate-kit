@@ -26,7 +26,7 @@
 - **统一跨平台接口**：Windows 和 Linux 使用相同的 C++ API，屏蔽各平台提权与进程通信差异。
 - **受限的特权操作**：特权进程仅执行显式注册的任务，而非通用命令执行入口；调用参数和结果均使用 JSON，便于定义和审计业务操作。
 - **多层通信校验**：每次调用使用独立 IPC 会话，并校验通信对端的进程身份和宿主路径，降低本地进程冒充风险。
-- **安全部署约束**：Windows Release 强制宿主位于 Program Files；Linux Release 要求宿主由 root 所有且不可被所有用户写入。
+- **安全部署约束**：Windows Release 要求当前用户的未提权令牌对宿主目录没有写权限；Linux Release 要求宿主由 root 所有且不可被所有用户写入。
 - **适配模块化应用**：支持从 DLL/SO 加载静态注册的任务，适用于插件或模块拆分的应用。
 
 ## Conan 快速接入
@@ -137,7 +137,7 @@ elevate_kit::ResetLogCallbacks();
 
 > **部署说明：** 以下要求适用于生产部署。
 
-- Windows 的 Release elevated host 必须安装在 `%ProgramFiles%` 下；首次修复可能显示 UAC。
+- Windows Release 宿主可安装在任意目录，只要当前用户的未提权令牌对该目录没有写权限。提权进程使用关联的未提权令牌检查；权限查询失败时，该目录不满足静默提权条件。首次修复可能显示 UAC。
 - Windows 建议使用 GUI 子系统应用作为宿主；控制台应用以特权进程启动时可能出现短暂的黑框闪现。
 - Linux 特权进程必须存在且不可被所有用户写入；Release 下还必须由 root 所有。Polkit 会绑定配置时的特权进程绝对路径，并将配置写入 `/usr/share/polkit-1/actions/` 和 `/etc/polkit-1/rules.d/`。
 - `CallTask` 的超时或 null JSON 只表示本次调用未成功返回结果，不保证任务没有开始或继续执行。

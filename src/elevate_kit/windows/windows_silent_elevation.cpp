@@ -1,6 +1,7 @@
 #include "../logger.h"
 #include "../silent_elevation.h"
 #include "common.h"
+#include "directory_access.h"
 #include "templates.h"
 
 #include <cstdint>
@@ -82,7 +83,10 @@ CurrentExecutablePathAndDirectory() {
     DWORD host_size = MAX_PATH;
     std::wstring host_buffer(host_size, L'\0');
     DWORD copied = GetModuleFileNameW(nullptr, host_buffer.data(), host_size);
-    if (copied == 0) {
+    if (copied == 0 || copied >= host_size) {
+        LogError("host path: GetModuleFileNameW failed or truncated, error={}",
+                 copied >= host_size ? ERROR_INSUFFICIENT_BUFFER
+                                     : GetLastError());
         return std::nullopt;
     }
     host_buffer.resize(copied);
@@ -90,11 +94,17 @@ CurrentExecutablePathAndDirectory() {
     DWORD full_size =
             GetFullPathNameW(host_buffer.c_str(), 0, nullptr, nullptr);
     if (full_size == 0) {
+        LogError("host path: GetFullPathNameW sizing failed, error={}",
+                 GetLastError());
         return std::nullopt;
     }
     std::wstring full_host(full_size, L'\0');
-    if (GetFullPathNameW(host_buffer.c_str(), full_size, full_host.data(),
-                         nullptr) == 0) {
+    DWORD full_copied = GetFullPathNameW(host_buffer.c_str(), full_size,
+                                         full_host.data(), nullptr);
+    if (full_copied == 0 || full_copied >= full_size) {
+        LogError("host path: GetFullPathNameW failed or truncated, error={}",
+                 full_copied >= full_size ? ERROR_INSUFFICIENT_BUFFER
+                                          : GetLastError());
         return std::nullopt;
     }
     full_host.resize(wcslen(full_host.c_str()));
@@ -110,24 +120,11 @@ CurrentExecutablePathAndDirectory() {
     return std::make_pair(std::move(full_host), std::move(directory));
 }
 
-bool ReleaseHostIsProtected(const std::wstring &host) {
+bool ReleaseHostIsProtected(const std::wstring &directory) {
 #ifdef NDEBUG
-    PWSTR known_folder = nullptr;
-    if (FAILED(SHGetKnownFolderPath(FOLDERID_ProgramFiles, KF_FLAG_DEFAULT,
-                                    nullptr, &known_folder))) {
-        return false;
-    }
-    std::wstring program_files(known_folder);
-    CoTaskMemFree(known_folder);
-    if (host.size() <= program_files.size() ||
-        _wcsnicmp(host.c_str(), program_files.c_str(), program_files.size()) !=
-                0) {
-        return false;
-    }
-    return host[program_files.size()] == L'\\' ||
-           host[program_files.size()] == L'/';
+    return internal::DirectoryIsProtected(directory);
 #else
-    (void) host;
+    (void) directory;
     return true;
 #endif
 }
@@ -616,7 +613,7 @@ public:
         }
         std::optional<std::pair<std::wstring, std::wstring>> current =
                 CurrentExecutablePathAndDirectory();
-        if (!current || !ReleaseHostIsProtected(current->first)) {
+        if (!current || !ReleaseHostIsProtected(current->second)) {
             LogWarn("readiness: host path check failed");
             return false;
         }
@@ -643,7 +640,7 @@ public:
         }
         std::optional<std::pair<std::wstring, std::wstring>> current =
                 CurrentExecutablePathAndDirectory();
-        if (!current || !ReleaseHostIsProtected(current->first)) {
+        if (!current || !ReleaseHostIsProtected(current->second)) {
             LogWarn("install: host path check failed");
             return false;
         }
@@ -654,8 +651,7 @@ public:
         }
         return InstallTask(current->first, current->second, application_id);
     }
-    bool RevokeSilentElevation(
-            const std::string &application_id) override {
+    bool RevokeSilentElevation(const std::string &application_id) override {
         ComApartment apartment;
         if (!apartment.Ready()) {
             LogWarn("uninstall: COM apartment unavailable");
