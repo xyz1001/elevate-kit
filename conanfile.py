@@ -7,7 +7,7 @@ import os
 
 class ElevateKitConan(ConanFile):
     name = "elevate-kit"
-    version = "1.0.7"
+    version = "1.0.8"
     package_type = "library"
     license = "MIT"
     author = "xyz1001 zgzf1001@gmail.com"

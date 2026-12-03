@@ -119,7 +119,7 @@ bool DirectoryIsProtected(const std::wstring &directory) {
     }
     HANDLE impersonation_raw = nullptr;
     if (!DuplicateToken(linked_raw ? linked_raw : token.get(),
-                        SecurityImpersonation, &impersonation_raw)) {
+                        SecurityIdentification, &impersonation_raw)) {
         return Failed("DuplicateToken", GetLastError());
     }
     auto impersonation = nonstd::make_unique_resource_checked(
